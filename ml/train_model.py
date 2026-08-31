@@ -25,7 +25,7 @@ model = RandomForestClassifier(n_estimators=100, random_state=42)
 
 model.fit(X_train, y_train)
 
-print("✅ Model trained successfully!")
+print("Model trained successfully!")
 
 # Predictions
 y_pred = model.predict(X_test)
@@ -44,4 +44,4 @@ print(confusion_matrix(y_test, y_pred))
 # Save model
 joblib.dump(model, "model/fault_model.pkl")
 
-print("\n✅ Model saved as fault_model.pkl")
+print("\n Model saved as fault_model.pkl")
