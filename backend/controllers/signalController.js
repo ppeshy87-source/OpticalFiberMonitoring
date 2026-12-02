@@ -108,7 +108,8 @@ exports.createSignal = (req, res) => {
     const signalData = requestData.signalData
         ? {
             ...requestData.signalData,
-            site_id: requestData.site_id
+            site_id: requestData.site_id,
+            client_id: requestData.client_id || requestData.signalData.client_id
         }
         : requestData;
 
@@ -336,6 +337,7 @@ exports.createSignal = (req, res) => {
                         INSERT INTO signal_records
                         (
                             site_id,
+                            client_id,
                             snr,
                             reflectance,
                             loss,
@@ -343,7 +345,7 @@ exports.createSignal = (req, res) => {
                             predicted_fault,
                             signal_status
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     `;
 
 
@@ -351,6 +353,7 @@ exports.createSignal = (req, res) => {
                         sql,
                         [
                             signalData.site_id,
+                            signalData.client_id || null,
                             signalData.SNR,
                             signalData.Reflectance,
                             signalData.loss,
@@ -788,7 +791,15 @@ exports.bulkImportSignals = (req, res) => {
 
         // Get available sites
         db.query(
-            "SELECT id FROM sites ORDER BY id ASC",
+            `
+                SELECT
+                    cs.site_id AS id,
+                    cs.client_id
+                FROM client_sites cs
+                JOIN clients c
+                    ON cs.client_id = c.id
+                ORDER BY cs.site_id, cs.client_id
+            `,
             (siteError, sites) => {
 
                 if (siteError) {
@@ -812,13 +823,16 @@ exports.bulkImportSignals = (req, res) => {
 
                 predictionData.records.forEach((record, index) => {
 
-                    const siteId = sites[index % sites.length].id;
+                    const assignment = sites[index % sites.length];
+                    const siteId = assignment.id;
+                    const clientId = assignment.client_id;
                     const predictedClass = record.predicted_class;
                     const fault = record.predicted_fault;
                     const loss = Number(record.loss);
 
                     signalRows.push([
                         siteId,
+                        clientId,
                         record.SNR,
                         record.Reflectance,
                         record.loss,
@@ -891,6 +905,7 @@ exports.bulkImportSignals = (req, res) => {
                     INSERT INTO signal_records
                     (
                         site_id,
+                        client_id,
                         snr,
                         reflectance,
                         loss,

@@ -14,22 +14,19 @@ exports.getAlerts = (req, res) => {
             signal_records.loss,
             sites.site_name,
             sites.location,
-            GROUP_CONCAT(
-                DISTINCT clients.company
-                ORDER BY clients.company
-                SEPARATOR ', '
-            ) AS company,
-            COUNT(DISTINCT clients.id) AS client_count
+            clients.company AS company,
+            clients.name AS client_name,
+            CASE
+                WHEN clients.id IS NULL THEN 0
+                ELSE 1
+            END AS client_count
         FROM alerts
         JOIN signal_records
             ON alerts.signal_id = signal_records.id
         JOIN sites
             ON alerts.site_id = sites.id
-        LEFT JOIN client_sites
-            ON sites.id = client_sites.site_id
         LEFT JOIN clients
-            ON client_sites.client_id = clients.id
-        GROUP BY alerts.id
+            ON signal_records.client_id = clients.id
         ORDER BY alerts.id DESC
     `;
 
@@ -52,31 +49,28 @@ exports.getAlertById = (req, res) => {
     const { id } = req.params;
 
     const sql = `
-        SELECT
-            alerts.*,
-            signal_records.snr,
-            signal_records.reflectance,
-            signal_records.loss,
-            sites.site_name,
-            sites.location,
-            GROUP_CONCAT(
-                DISTINCT clients.company
-                ORDER BY clients.company
-                SEPARATOR ', '
-            ) AS company,
-            COUNT(DISTINCT clients.id) AS client_count
-        FROM alerts
-        JOIN signal_records
-            ON alerts.signal_id = signal_records.id
-        JOIN sites
-            ON alerts.site_id = sites.id
-        LEFT JOIN client_sites
-            ON sites.id = client_sites.site_id
-        LEFT JOIN clients
-            ON client_sites.client_id = clients.id
-        WHERE alerts.id = ?
-        GROUP BY alerts.id
-    `;
+            SELECT
+                alerts.*,
+                signal_records.snr,
+                signal_records.reflectance,
+                signal_records.loss,
+                sites.site_name,
+                sites.location,
+                clients.company AS company,
+                clients.name AS client_name,
+                CASE
+                    WHEN clients.id IS NULL THEN 0
+                    ELSE 1
+                END AS client_count
+            FROM alerts
+            JOIN signal_records
+                ON alerts.signal_id = signal_records.id
+            JOIN sites
+                ON alerts.site_id = sites.id
+            LEFT JOIN clients
+                ON signal_records.client_id = clients.id
+            WHERE alerts.id = ?
+        `;
 
     db.query(sql, [id], (err, results) => {
 
@@ -142,24 +136,22 @@ exports.updateAlert = (req, res) => {
                 ) {
 
                     const emailSql = `
-                        SELECT
-                            alerts.*,
-                            sites.site_name,
-                            sites.location,
-                            clients.name AS client_name,
-                            clients.email
-                        FROM alerts
-                        JOIN sites
-                            ON alerts.site_id = sites.id
-                        JOIN client_sites
-                            ON sites.id = client_sites.site_id
-                        JOIN clients
-                            ON client_sites.client_id = clients.id
-                        WHERE alerts.id = ?
-                        ORDER BY clients.id
-                        LIMIT 1
-                    `;
-
+                            SELECT
+                                alerts.*,
+                                sites.site_name,
+                                sites.location,
+                                clients.name AS client_name,
+                                clients.company,
+                                clients.email
+                            FROM alerts
+                            JOIN sites
+                                ON alerts.site_id = sites.id
+                            JOIN signal_records
+                                ON alerts.signal_id = signal_records.id
+                            JOIN clients
+                                ON signal_records.client_id = clients.id
+                            WHERE alerts.id = ?
+                        `;
                     db.query(emailSql, [id], async (err, alertResults) => {
 
                         if (err) {

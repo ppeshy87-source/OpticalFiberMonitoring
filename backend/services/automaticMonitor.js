@@ -88,23 +88,32 @@ function getRandomSignal() {
 // GET AVAILABLE SITES
 // =====================================================
 
-function getSites() {
+function getSiteClients() {
 
     return new Promise((resolve, reject) => {
 
-        db.query(
-            "SELECT id FROM sites ORDER BY id ASC",
-            (err, results) => {
+        const sql = `
+            SELECT
+                cs.site_id AS id,
+                cs.client_id
+            FROM client_sites cs
+            JOIN clients c
+                ON cs.client_id = c.id
+            ORDER BY cs.site_id, cs.client_id
+        `;
 
-                if (err) return reject(err);
+        db.query(sql, (err, results) => {
 
-                if (!results || results.length === 0) {
-                    return reject(new Error("No sites available."));
-                }
+            if (err) return reject(err);
 
-                resolve(results);
+            if (!results || results.length === 0) {
+                return reject(
+                    new Error("No site-client assignments available.")
+                );
             }
-        );
+
+            resolve(results);
+        });
 
     });
 }
@@ -124,17 +133,18 @@ async function processAutomaticSignal() {
 
     try {
 
-        const sites = await getSites();
+        const siteClients = await getSiteClients();
 
-        const site = sites[
-            Math.floor(Math.random() * sites.length)
+        const assignment = siteClients[
+            Math.floor(Math.random() * siteClients.length)
         ];
 
         const signal = getRandomSignal();
 
         const payload = {
             ...signal,
-            site_id: site.id
+            site_id: assignment.id,
+            client_id: assignment.client_id
         };
 
         const response = await fetch(API_URL, {
@@ -161,7 +171,8 @@ async function processAutomaticSignal() {
 
         console.log("--------------------------------------");
         console.log("AUTOMATIC SIGNAL MONITOR");
-        console.log("Site ID:", site.id);
+        console.log("Site ID:", assignment.id);
+        console.log("Client ID:", assignment.client_id);
         console.log("Signal ID:", result.signalId);
         console.log(
             "Fault:",
