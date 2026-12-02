@@ -1,4 +1,4 @@
-let faultChart = null;
+﻿let faultChart = null;
 let alertChart = null;
 
 // ===============================
@@ -1316,7 +1316,7 @@ async function loadAlerts() {
 
     try {
 
-        const response = await fetch("http://localhost:5000/api/alerts");
+        const response = await fetch("/api/alerts");
 
         if (!response.ok) {
             throw new Error("Failed to load alerts");
@@ -1429,7 +1429,7 @@ async function editAlert(alertId) {
     try {
 
         const response = await fetch(
-            `http://localhost:5000/api/alerts/${alertId}`,
+            `/api/alerts/${alertId}`,
             {
                 method: "PUT",
                 headers: {
