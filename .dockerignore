@@ -1,0 +1,19 @@
+
+.git
+.gitignore
+**/node_modules
+venv
+.venv
+locust_env
+**/__pycache__
+**/*.pyc
+**/.env
+.env
+*.sql
+*.sql.gz
+*.bak
+*.dump
+test_*.json
+
+# Separate Hugging Face Spaces project
+opticalfibre-monitoring/

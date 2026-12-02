@@ -1,0 +1,41 @@
+# Private environment files
+.env
+**/.env
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Python virtual environments
+venv/
+.venv/
+**/venv/
+**/.venv/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Local logs
+*.log
+
+# Temporary test outputs
+test_bulk_output.json
+test_signal.json
+
+# Locust testing environment
+locust_env/
+**/locust_env/
+
+# Database backups and dumps
+*.sql
+*.sql.gz
+*.bak
+*.dump
+
+# Local temporary files
+test_*.json
+
+# Separate Hugging Face Spaces project
+opticalfibre-monitoring/

@@ -1,0 +1,1542 @@
+let faultChart = null;
+let alertChart = null;
+
+// ===============================
+// LEAFLET FIBRE NETWORK MAP
+// ===============================
+
+let sitesMap = null;
+let siteMarkers = [];
+
+async function loadSitesMap() {
+
+    const mapContainer = document.getElementById("sitesMap");
+
+    if (!mapContainer) return;
+
+    try {
+
+        const response = await fetch("/api/sites");
+
+        if (!response.ok) {
+            throw new Error("Failed to load sites for map");
+        }
+
+        const sites = await response.json();
+
+        // Keep only sites with valid coordinates
+        const mappedSites = sites.filter(site =>
+            site.latitude !== null &&
+            site.longitude !== null &&
+            site.latitude !== "" &&
+            site.longitude !== "" &&
+            Number.isFinite(Number(site.latitude)) &&
+            Number.isFinite(Number(site.longitude))
+        );
+
+        if (mappedSites.length === 0) {
+            mapContainer.innerHTML =
+                "<p>No fibre sites with geographical coordinates available.</p>";
+            return;
+        }
+
+        // Create map only once
+        if (!sitesMap) {
+
+            sitesMap = L.map("sitesMap");
+
+            L.tileLayer(
+                "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                }
+            ).addTo(sitesMap);
+
+        }
+
+        // Remove old markers before refreshing
+        siteMarkers.forEach(marker => {
+            sitesMap.removeLayer(marker);
+        });
+
+        siteMarkers = [];
+
+        const coordinates = [];
+
+        mappedSites.forEach(site => {
+
+            const latitude = Number(site.latitude);
+            const longitude = Number(site.longitude);
+
+            const marker = L.marker([
+                latitude,
+                longitude
+            ]).addTo(sitesMap);
+
+            marker.bindPopup(`
+                <strong>${site.site_name || "Unnamed Site"}</strong>
+                <br>
+                Location: ${site.location || "-"}
+                <br>
+                Clients: ${site.client_count || 0}
+                <br>
+                Fibre Length: ${site.fibre_length_km ?? "-"} km
+                <br>
+                Coordinates: ${latitude}, ${longitude}
+            `);
+
+            siteMarkers.push(marker);
+
+            coordinates.push([latitude, longitude]);
+
+        });
+
+        // Zoom to include all registered sites
+        const bounds = L.latLngBounds(coordinates);
+
+        sitesMap.fitBounds(bounds, {
+            padding: [40, 40],
+            maxZoom: 12
+        });
+
+        // Fix map display when its section becomes visible
+        setTimeout(() => {
+            sitesMap.invalidateSize();
+        }, 200);
+
+    } catch (error) {
+
+        console.error("Error loading fibre network map:", error);
+
+        mapContainer.innerHTML =
+            "<p>Unable to load fibre network map.</p>";
+
+    }
+
+}
+// ===============================
+// DASHBOARD STATISTICS
+
+
+async function loadDashboardStats() {
+
+    try {
+
+        const response = await fetch("/api/dashboard/stats");
+        const data = await response.json();
+
+        document.getElementById("totalClients").textContent =
+            data.totalClients;
+
+        document.getElementById("totalSites").textContent =
+            data.totalSites;
+
+        document.getElementById("totalSignals").textContent =
+            data.totalSignals;
+
+        document.getElementById("activeAlerts").textContent =
+            data.activeAlerts;
+
+    } catch (error) {
+
+        console.error("Failed to load dashboard statistics:", error);
+
+    }
+}
+async function loadDashboardCharts() {
+
+    try {
+        const response = await fetch("/api/alerts");
+
+        if (!response.ok) {
+            throw new Error("Failed to load alert data");
+        }
+
+        const alerts = await response.json();
+
+        // Count faults by type
+        const faultCounts = {};
+
+        alerts.forEach(alert => {
+            const fault = alert.fault_type || "Unknown";
+            faultCounts[fault] = (faultCounts[fault] || 0) + 1;
+        });
+
+        // Count alerts by status
+        const statusCounts = {
+            "Detected": 0,
+            "In Progress": 0,
+            "Resolved": 0
+        };
+
+        alerts.forEach(alert => {
+            const status = alert.status || "Detected";
+
+            if (statusCounts[status] !== undefined) {
+                statusCounts[status]++;
+            }
+        });
+
+        // Destroy previous charts before refreshing
+        if (faultChart) {
+            faultChart.destroy();
+        }
+
+        if (alertChart) {
+            alertChart.destroy();
+        }
+
+        // Fault Distribution Chart
+        const faultCanvas = document.getElementById("faultChart");
+
+        faultChart = new Chart(faultCanvas, {
+            type: "bar",
+            data: {
+                labels: Object.keys(faultCounts),
+                datasets: [{
+                    label: "Number of Alerts",
+                    data: Object.values(faultCounts),
+                    backgroundColor: "#2e8b57",
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            precision: 0
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                }
+            }
+        });
+
+        // Alert Status Chart
+        const alertCanvas = document.getElementById("alertChart");
+
+        alertChart = new Chart(alertCanvas, {
+            type: "doughnut",
+            data: {
+                labels: Object.keys(statusCounts),
+                datasets: [{
+                    data: Object.values(statusCounts),
+                    backgroundColor: ["#dc3545", "#f0ad4e", "#28a745"]
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: "bottom"
+                    }
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error("Dashboard charts error:", error);
+    }
+}
+
+// ===============================
+// PAGE NAVIGATION
+// ===============================
+
+function showSection(sectionId) {
+
+    const sections = document.querySelectorAll(".content-section");
+
+    sections.forEach(section => {
+        section.classList.add("hidden");
+    });
+
+    const selectedSection = document.getElementById(sectionId);
+
+    if (selectedSection) {
+        selectedSection.classList.remove("hidden");
+    }
+
+    if (sectionId === "clients") {
+        loadClients();
+    }
+
+    if (sectionId === "sites") {
+    loadSites();
+    loadSitesMap();
+    }
+    if (sectionId === "signals") {
+    loadSignalSites();
+    loadSignals();
+    }
+    if (sectionId === "alerts") {
+        loadAlerts();
+    }
+
+    }
+    
+// ===============================
+// START
+// ===============================
+
+loadDashboardStats();
+loadDashboardCharts();
+// ===============================
+// LOAD CLIENTS
+// ===============================
+
+async function loadClients() {
+
+    try {
+
+        const response = await fetch("/api/clients");
+        const clients = await response.json();
+
+        const container = document.getElementById("clientsTable");
+
+        if (clients.length === 0) {
+            container.innerHTML = "<p>No clients found.</p>";
+            return;
+        }
+
+        let table = `
+            <table class="data-table">
+
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Client Name</th>
+                        <th>Company</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>Location</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+        `;
+
+        clients.forEach(client => {
+
+            table += `
+                <tr>
+
+                    <td>${client.id}</td>
+
+                    <td>${client.name}</td>
+
+                    <td>${client.company}</td>
+
+                    <td>${client.phone || "-"}</td>
+
+                    <td>${client.email || "-"}</td>
+
+                    <td>${client.location || "-"}</td>
+
+                    <td>
+
+                        <button
+                            class="edit-button"
+                            onclick="editClient(${client.id})">
+                            Edit
+                        </button>
+
+                        <button
+                            class="delete-button"
+                            onclick="deleteClient(${client.id})">
+                            Delete
+                        </button>
+
+                    </td>
+
+                </tr>
+            `;
+
+        });
+
+        table += `
+                </tbody>
+            </table>
+        `;
+
+        container.innerHTML = table;
+
+    } catch (error) {
+
+        console.error("Failed to load clients:", error);
+
+        document.getElementById("clientsTable").innerHTML =
+            "<p>Unable to load clients.</p>";
+    }
+}
+async function deleteClient(id) {
+
+    const confirmDelete = confirm(
+        "Are you sure you want to delete this client?"
+    );
+
+    if (!confirmDelete) {
+        return;
+    }
+
+    try {
+
+        const response = await fetch(`/api/clients/${id}`, {
+            method: "DELETE"
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+
+            alert(result.error || "Failed to delete client.");
+            return;
+
+        }
+
+        alert("Client deleted successfully.");
+
+        loadClients();
+        loadDashboardStats();
+
+    } catch (error) {
+
+        console.error("Error deleting client:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+}
+async function editClient(id) {
+
+    try {
+
+        const response = await fetch(`/api/clients/${id}`);
+        const client = await response.json();
+
+        if (!response.ok) {
+            alert(client.error || "Unable to load client.");
+            return;
+        }
+
+        document.getElementById("clientName").value = client.name;
+        document.getElementById("clientCompany").value = client.company;
+        document.getElementById("clientPhone").value = client.phone || "";
+        document.getElementById("clientEmail").value = client.email || "";
+        document.getElementById("clientLocation").value = client.location || "";
+
+        document.getElementById("clientForm").classList.remove("hidden");
+
+        document.getElementById("clientForm").dataset.editingId = id;
+
+        document.querySelector("#clientForm h3").textContent =
+            "Edit Client";
+
+        document.querySelector(".save-button").textContent =
+            "Update Client";
+
+        document.querySelector(".save-button").onclick =
+            updateClient;
+
+    } catch (error) {
+
+        console.error("Error loading client:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+}
+async function updateClient() {
+
+    const id = document.getElementById("clientForm").dataset.editingId;
+
+    const client = {
+
+        name: document.getElementById("clientName").value,
+        company: document.getElementById("clientCompany").value,
+        phone: document.getElementById("clientPhone").value,
+        email: document.getElementById("clientEmail").value,
+        location: document.getElementById("clientLocation").value
+
+    };
+
+    if (!client.name || !client.company) {
+
+        alert("Client name and company are required.");
+        return;
+
+    }
+
+    try {
+
+        const response = await fetch(`/api/clients/${id}`, {
+
+            method: "PUT",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(client)
+
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+
+            alert(result.error || "Failed to update client.");
+            return;
+
+        }
+
+        alert("Client updated successfully.");
+
+        resetClientForm();
+
+        loadClients();
+        loadDashboardStats();
+
+    } catch (error) {
+
+        console.error("Error updating client:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+}
+function resetClientForm() {
+
+    document.getElementById("clientForm").classList.add("hidden");
+
+    document.getElementById("clientForm").removeAttribute("data-editing-id");
+
+    document.querySelector("#clientForm h3").textContent =
+        "Add New Client";
+
+    document.querySelector(".save-button").textContent =
+        "Save Client";
+
+    document.querySelector(".save-button").onclick =
+        addClient;
+
+    document.getElementById("clientName").value = "";
+    document.getElementById("clientCompany").value = "";
+    document.getElementById("clientPhone").value = "";
+    document.getElementById("clientEmail").value = "";
+    document.getElementById("clientLocation").value = "";
+}
+// ===============================
+// CLIENT FORM
+// ===============================
+
+function showClientForm() {
+
+    document.getElementById("clientForm")
+        .classList.remove("hidden");
+
+}
+
+function hideClientForm() {
+    resetClientForm();
+}
+
+// ===============================
+// ADD CLIENT
+// ===============================
+
+async function addClient() {
+
+    const client = {
+
+        name: document.getElementById("clientName").value,
+        company: document.getElementById("clientCompany").value,
+        phone: document.getElementById("clientPhone").value,
+        email: document.getElementById("clientEmail").value,
+        location: document.getElementById("clientLocation").value
+
+    };
+
+    if (!client.name || !client.company) {
+
+        alert("Client name and company are required.");
+        return;
+
+    }
+
+    try {
+
+        const response = await fetch("/api/clients", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(client)
+
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+
+            alert(result.error || "Failed to add client.");
+            return;
+
+        }
+
+        alert("Client added successfully.");
+
+        hideClientForm();
+
+        document.getElementById("clientName").value = "";
+        document.getElementById("clientCompany").value = "";
+        document.getElementById("clientPhone").value = "";
+        document.getElementById("clientEmail").value = "";
+        document.getElementById("clientLocation").value = "";
+
+        loadClients();
+        loadDashboardStats();
+
+    } catch (error) {
+
+        console.error("Error adding client:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+
+}
+function showSiteForm() {
+
+    document.getElementById("siteForm")
+        .classList.remove("hidden");
+
+    loadClientOptions();
+
+}
+
+
+function hideSiteForm() {
+
+    document.getElementById("siteForm")
+        .classList.add("hidden");
+
+}
+
+
+async function loadClientOptions() {
+
+    try {
+
+        const response = await fetch("/api/clients");
+        const clients = await response.json();
+
+        const select = document.getElementById("siteClient");
+
+        select.innerHTML =
+            '<option value="">Select Client</option>';
+
+        clients.forEach(client => {
+
+            select.innerHTML += `
+                <option value="${client.id}">
+                    ${client.company} - ${client.name}
+                </option>
+            `;
+
+        });
+
+    } catch (error) {
+
+        console.error("Failed to load clients:", error);
+
+    }
+
+}
+async function addSite() {
+
+    const site = {
+
+        client_id: document.getElementById("siteClient").value,
+
+        site_name: document.getElementById("siteName").value,
+
+        location: document.getElementById("siteLocation").value,
+
+        latitude: document.getElementById("siteLatitude").value,
+
+        longitude: document.getElementById("siteLongitude").value,
+
+        fibre_length_km: document.getElementById("siteLength").value
+
+    };
+
+
+    if (!site.client_id ||
+        !site.site_name ||
+        !site.location) {
+
+        alert(
+            "Client, site name and location are required."
+        );
+
+        return;
+
+    }
+
+
+    try {
+
+        const response = await fetch("/api/sites", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(site)
+
+        });
+
+
+        const result = await response.json();
+
+
+        if (!response.ok) {
+
+            alert(
+                result.error || "Failed to add fibre site."
+            );
+
+            return;
+
+        }
+
+
+        alert("Fibre site added successfully.");
+
+
+        hideSiteForm();
+
+
+        document.getElementById("siteClient").value = "";
+        document.getElementById("siteName").value = "";
+        document.getElementById("siteLocation").value = "";
+        document.getElementById("siteLatitude").value = "";
+        document.getElementById("siteLongitude").value = "";
+        document.getElementById("siteLength").value = "";
+
+
+        loadSites();
+
+        loadDashboardStats();
+
+
+    } catch (error) {
+
+        console.error("Error adding fibre site:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+
+}
+
+async function loadSites() {
+
+    try {
+
+        const response = await fetch("/api/sites");
+
+        if (!response.ok) {
+            throw new Error("Failed to load sites");
+        }
+
+        const sites = await response.json();
+
+        const container = document.getElementById("sitesTable");
+
+        if (!Array.isArray(sites) || sites.length === 0) {
+            container.innerHTML = "<p>No fibre sites found.</p>";
+            return;
+        }
+
+        let table = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Site Name</th>
+                        <th>Location</th>
+                        <th>Clients</th>
+                        <th>Fibre Length</th>
+                        <th>Latitude</th>
+                        <th>Longitude</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        sites.forEach(site => {
+
+            table += `
+                <tr>
+                    <td>${site.id}</td>
+                    <td>${site.site_name}</td>
+                    <td>${site.location || "-"}</td>
+                    <td>${site.client_count || 0}</td>
+                    <td>${site.fibre_length_km || "-"} km</td>
+                    <td>${site.latitude ?? "-"}</td>
+                    <td>${site.longitude ?? "-"}</td>
+                </tr>
+            `;
+
+        });
+
+        table += `
+                </tbody>
+            </table>
+        `;
+
+        container.innerHTML = table;
+
+    } catch (error) {
+
+        console.error("Failed to load fibre sites:", error);
+
+        document.getElementById("sitesTable").innerHTML =
+            "<p>Unable to load fibre sites.</p>";
+
+    }
+
+}
+
+// =====================================================
+// SIGNAL MONITORING
+// =====================================================
+
+async function loadSignalSites() {
+
+    try {
+
+        const response = await fetch("/api/sites");
+
+        if (!response.ok) {
+            throw new Error("Failed to load sites");
+        }
+
+        const sites = await response.json();
+
+        const select = document.getElementById("signalSite");
+
+        if (!select) return;
+
+        select.innerHTML =
+            '<option value="">Select Fibre Site</option>';
+
+        sites.forEach(site => {
+
+            const option = document.createElement("option");
+
+            option.value = site.id;
+
+            option.textContent =
+                `${site.site_name} - ${site.company}`;
+
+            select.appendChild(option);
+
+        });
+
+    } catch (error) {
+
+        console.error("Error loading signal sites:", error);
+
+    }
+
+}
+
+
+// =====================================================
+// RUN SIGNAL PREDICTION
+// =====================================================
+
+async function runSignalPrediction() {
+
+    const siteId =
+        document.getElementById("signalSite").value;
+
+    if (!siteId) {
+
+        alert("Please select a fibre site.");
+
+        return;
+
+    }
+
+
+    const signalData = {
+
+        site_id: Number(siteId),
+
+        SNR: Number(
+            document.getElementById("signalSNR").value
+        ),
+
+        P1: Number(document.getElementById("P1").value),
+        P2: Number(document.getElementById("P2").value),
+        P3: Number(document.getElementById("P3").value),
+        P4: Number(document.getElementById("P4").value),
+        P5: Number(document.getElementById("P5").value),
+        P6: Number(document.getElementById("P6").value),
+        P7: Number(document.getElementById("P7").value),
+        P8: Number(document.getElementById("P8").value),
+        P9: Number(document.getElementById("P9").value),
+        P10: Number(document.getElementById("P10").value),
+
+        P11: Number(document.getElementById("P11").value),
+        P12: Number(document.getElementById("P12").value),
+        P13: Number(document.getElementById("P13").value),
+        P14: Number(document.getElementById("P14").value),
+        P15: Number(document.getElementById("P15").value),
+        P16: Number(document.getElementById("P16").value),
+        P17: Number(document.getElementById("P17").value),
+        P18: Number(document.getElementById("P18").value),
+        P19: Number(document.getElementById("P19").value),
+        P20: Number(document.getElementById("P20").value),
+
+        P21: Number(document.getElementById("P21").value),
+        P22: Number(document.getElementById("P22").value),
+        P23: Number(document.getElementById("P23").value),
+        P24: Number(document.getElementById("P24").value),
+        P25: Number(document.getElementById("P25").value),
+        P26: Number(document.getElementById("P26").value),
+        P27: Number(document.getElementById("P27").value),
+        P28: Number(document.getElementById("P28").value),
+        P29: Number(document.getElementById("P29").value),
+        P30: Number(document.getElementById("P30").value),
+
+        Position: Number(
+            document.getElementById("signalPosition").value
+        ),
+
+        Reflectance: Number(
+            document.getElementById("signalReflectance").value
+        ),
+
+        loss: Number(
+            document.getElementById("signalLoss").value
+        )
+
+    };
+
+
+    // Check required signal values
+
+    const values = Object.entries(signalData);
+
+    for (const [key, value] of values) {
+
+        if (key !== "site_id" && Number.isNaN(value)) {
+
+            alert(`Please enter a value for ${key}.`);
+
+            return;
+
+        }
+
+    }
+
+
+    const resultBox =
+        document.getElementById("predictionResult");
+
+    const resultContent =
+        document.getElementById("predictionContent");
+
+
+    resultBox.classList.remove("hidden");
+
+    resultContent.innerHTML =
+        "<p>Analysing signal data...</p>";
+
+
+    try {
+
+        const response = await fetch("/api/signals", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(signalData)
+
+        });
+
+
+        const result = await response.json();
+
+
+        if (!response.ok) {
+
+            resultContent.innerHTML = `
+                <p>
+                    <strong>Prediction failed:</strong>
+                    ${result.error || result.message}
+                </p>
+            `;
+
+            return;
+
+        }
+
+
+        // =============================================
+        // DISPLAY PREDICTION
+        // =============================================
+
+        const prediction = result.prediction;
+
+
+        let html = `
+
+            <p>
+                <strong>Predicted Fault:</strong>
+                ${prediction.predicted_fault}
+            </p>
+
+            <p>
+                <strong>Class:</strong>
+                ${prediction.predicted_class}
+            </p>
+
+            <p>
+                <strong>Signal Status:</strong>
+                ${prediction.signal_status}
+            </p>
+
+        `;
+
+
+        // Fault result
+
+        if (prediction.signal_status === "FAULT") {
+
+            html += `
+
+                <p>
+                    <strong>Estimated Fault Location:</strong>
+                    ${result.fault_location} km
+                </p>
+
+                <p>
+                    <strong>Location Accuracy:</strong>
+                    ${result.location_accuracy}
+                </p>
+
+                <p>
+                    <strong>Alert:</strong>
+                    Created
+                </p>
+
+                <p>
+                    <strong>Severity:</strong>
+                    ${result.alert.severity}
+                </p>
+
+            `;
+
+        } else {
+
+            html += `
+
+                <p>
+                    <strong>Fault Location:</strong>
+                    No fault detected
+                </p>
+
+                <p>
+                    <strong>Alert:</strong>
+                    No alert required
+                </p>
+
+            `;
+
+        }
+
+
+        resultContent.innerHTML = html;
+
+
+        // Refresh records and dashboard
+
+        loadSignals();
+
+        loadDashboardStats();
+        loadDashboardCharts();
+
+
+        alert("Signal prediction completed successfully.");
+
+    } catch (error) {
+
+        console.error(
+            "Error running signal prediction:",
+            error
+        );
+
+        resultContent.innerHTML = `
+            <p>
+                Unable to connect to the monitoring server.
+            </p>
+        `;
+
+    }
+
+}
+
+
+// =====================================================
+// LOAD SIGNAL RECORDS
+// =====================================================
+
+
+async function loadSignals() {
+
+    try {
+
+        const response = await fetch("/api/signals");
+
+        if (!response.ok) {
+            throw new Error("Failed to load signals");
+        }
+
+        const signals = await response.json();
+
+        const container = document.getElementById("signalsTable");
+
+        if (!signals.length) {
+            container.innerHTML = "<p>No signal records found.</p>";
+            return;
+        }
+
+        let table = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Site</th>
+                        <th>Clients</th>
+                        <th>SNR</th>
+                        <th>Loss</th>
+                        <th>Fault</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        signals.forEach(signal => {
+
+            table += `
+                <tr>
+                    <td>${signal.id}</td>
+                    <td>${signal.site_name || "-"}</td>
+                    <td>${signal.client_count || 0}</td>
+                    <td>${signal.snr ?? "-"}</td>
+                    <td>${signal.loss ?? "-"}</td>
+                    <td>${signal.predicted_fault || "-"}</td>
+                    <td>${signal.signal_status || "-"}</td>
+                    <td>
+                        ${signal.created_at
+                            ? new Date(signal.created_at).toLocaleString()
+                            : "-"}
+                    </td>
+                </tr>
+            `;
+
+        });
+
+        table += `
+                </tbody>
+            </table>
+        `;
+
+        container.innerHTML = table;
+
+    } catch (error) {
+
+        console.error("Error loading signal records:", error);
+
+        document.getElementById("signalsTable").innerHTML =
+            "<p>Unable to load signal records.</p>";
+
+    }
+
+}
+
+
+
+// =====================================================
+// CLEAR SIGNAL FORM
+// =====================================================
+
+function clearSignalForm() {
+
+    const fields = [
+
+        "signalSNR",
+
+        "P1", "P2", "P3", "P4", "P5",
+        "P6", "P7", "P8", "P9", "P10",
+
+        "P11", "P12", "P13", "P14", "P15",
+        "P16", "P17", "P18", "P19", "P20",
+
+        "P21", "P22", "P23", "P24", "P25",
+        "P26", "P27", "P28", "P29", "P30",
+
+        "signalPosition",
+        "signalReflectance",
+        "signalLoss"
+
+    ];
+
+
+    fields.forEach(id => {
+
+        const element =
+            document.getElementById(id);
+
+        if (element) {
+            element.value = "";
+        }
+
+    });
+
+
+    document.getElementById("signalSite").value = "";
+
+    document.getElementById(
+        "predictionResult"
+    ).classList.add("hidden");
+
+}
+// =====================================================
+// LOAD REAL DATASET SAMPLE
+// =====================================================
+
+async function loadRealSample() {
+
+    try {
+
+        const response =
+            await fetch("/api/signals/sample");
+
+        if (!response.ok) {
+            throw new Error("Failed to load sample");
+        }
+
+        const sample = await response.json();
+
+
+        // Fill SNR
+
+        document.getElementById("signalSNR").value =
+            sample.SNR;
+
+
+        // Fill P1 - P30
+
+        for (let i = 1; i <= 30; i++) {
+
+            const field =
+                document.getElementById(`P${i}`);
+
+            if (field) {
+
+                field.value =
+                    sample[`P${i}`];
+
+            }
+
+        }
+
+
+        // Fill remaining values
+
+        document.getElementById("signalPosition").value =
+            sample.Position;
+
+        document.getElementById("signalReflectance").value =
+            sample.Reflectance;
+
+        document.getElementById("signalLoss").value =
+            sample.loss;
+
+
+        alert(
+            "Real OTDR dataset sample loaded successfully."
+        );
+
+
+    } catch (error) {
+
+        console.error(
+            "Error loading real sample:",
+            error
+        );
+
+        alert(
+            "Unable to load real dataset sample."
+        );
+
+    }
+
+}
+// Load all alerts
+async function loadAlerts() {
+
+    const alertsTable = document.getElementById("alertsTable");
+
+    alertsTable.innerHTML = "Loading alerts...";
+
+    try {
+
+        const response = await fetch("http://localhost:5000/api/alerts");
+
+        if (!response.ok) {
+            throw new Error("Failed to load alerts");
+        }
+
+        const alerts = await response.json();
+
+        // Update alert statistics
+        document.getElementById("totalAlerts").textContent = alerts.length;
+
+        document.getElementById("detectedAlerts").textContent =
+            alerts.filter(alert => alert.status === "Detected").length;
+
+        document.getElementById("progressAlerts").textContent =
+            alerts.filter(alert => alert.status === "In Progress").length;
+
+        document.getElementById("resolvedAlerts").textContent =
+            alerts.filter(alert => alert.status === "Resolved").length;
+
+
+        if (alerts.length === 0) {
+            alertsTable.innerHTML = "<p>No alerts found.</p>";
+            return;
+        }
+
+        let tableHTML = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Alert ID</th>
+                        <th>Company</th>
+                        <th>Fibre Site</th>
+                        <th>Fault Type</th>
+                        <th>Severity</th>
+                        <th>Location</th>
+                        <th>Date Detected</th>
+                        <th>Status</th>
+                        <th>Response Notes</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        alerts.forEach(alert => {
+
+            tableHTML += `
+                <tr>
+                    <td>${alert.id}</td>
+                    <td>${alert.company || "-"}</td>
+                    <td>${alert.site_name || "-"}</td>
+                    <td>${alert.fault_type || "-"}</td>
+                    <td>${alert.severity || "-"}</td>
+                    <td>${alert.fault_location != null
+                        ? alert.fault_location + " km"
+                        : "-"}</td>
+                    <td>${alert.created_at
+                        ? new Date(alert.created_at).toLocaleString()
+                        : "-"}</td>
+                    <td>
+                        <span class="status-badge status-${(alert.status || "").toLowerCase().replace(/\s+/g, "-")}">
+                            ${alert.status || "-"}
+                        </span>
+                    </td>
+                    <td>${alert.response_notes || "-"}</td>
+                    <td>
+                        <button onclick="editAlert(${alert.id})">
+                            Update
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+
+        tableHTML += `
+                </tbody>
+            </table>
+        `;
+
+        alertsTable.innerHTML = tableHTML;
+
+    } catch (error) {
+
+        console.error("Error loading alerts:", error);
+
+        alertsTable.innerHTML =
+            "<p>Unable to load alerts. Check whether the backend is running.</p>";
+    }
+}
+// Update alert status and response notes
+async function editAlert(alertId) {
+
+    const status = prompt(
+        "Enter new status:\nDetected\nIn Progress\nResolved"
+    );
+
+    if (!status) return;
+
+    const validStatuses = ["Detected", "In Progress", "Resolved"];
+
+    if (!validStatuses.includes(status)) {
+        alert("Invalid status. Please enter Detected, In Progress, or Resolved.");
+        return;
+    }
+
+    const response_notes = prompt("Enter response notes:");
+
+    if (response_notes === null) return;
+
+    try {
+
+        const response = await fetch(
+            `http://localhost:5000/api/alerts/${alertId}`,
+            {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    status,
+                    response_notes
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || result.error || "Update failed");
+        }
+
+        alert("Alert updated successfully!");
+
+        loadAlerts();
+        loadDashboardCharts();
+        loadDashboardStats();
+
+    } catch (error) {
+
+        console.error("Error updating alert:", error);
+
+        alert("Failed to update alert. Please try again.");
+    }
+}
+// ===============================
+// MANUAL SIGNAL TEST FORM
+// ===============================
+
+function generateManualSignalFields() {
+
+    const container = document.getElementById("manualSignalFields");
+
+    if (!container || container.children.length > 0) return;
+
+    // Site selector
+    container.innerHTML = `
+        <div class="form-group">
+            <label for="signalSite">Fibre Site</label>
+            <select id="signalSite" required>
+                <option value="">Select Site</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="signalSNR">SNR</label>
+            <input type="number" step="any" id="signalSNR">
+        </div>
+    `;
+
+    // P1 to P30
+    for (let i = 1; i <= 30; i++) {
+
+        container.innerHTML += `
+            <div class="form-group">
+                <label for="P${i}">P${i}</label>
+                <input type="number" step="any" id="P${i}">
+            </div>
+        `;
+    }
+
+    // Additional signal fields
+    container.innerHTML += `
+        <div class="form-group">
+            <label for="signalPosition">Position</label>
+            <input type="number" step="any" id="signalPosition">
+        </div>
+
+        <div class="form-group">
+            <label for="signalReflectance">Reflectance</label>
+            <input type="number" step="any" id="signalReflectance">
+        </div>
+
+        <div class="form-group">
+            <label for="signalLoss">Loss</label>
+            <input type="number" step="any" id="signalLoss">
+        </div>
+    `;
+
+    loadSignalSites();
+}
+
+
+// Open and close manual testing
+function toggleManualTest() {
+
+    const form = document.getElementById("manualTestForm");
+
+    if (form.classList.contains("hidden")) {
+
+        generateManualSignalFields();
+
+        form.classList.remove("hidden");
+
+    } else {
+
+        form.classList.add("hidden");
+
+        clearSignalForm();
+
+        document.getElementById("predictionResult")
+            .classList.add("hidden");
+    }
+}
