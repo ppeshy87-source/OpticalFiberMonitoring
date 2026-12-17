@@ -224,3 +224,103 @@ exports.updateAlert = (req, res) => {
         }
     );
 };
+
+// Review a machine-generated fault prediction
+exports.reviewAlert = (req, res) => {
+
+    const { id } = req.params;
+
+    const {
+        user_verdict,
+        reviewed_by,
+        review_remarks,
+        confirmed_fault_type
+    } = req.body;
+
+    // Validate provider decision
+    if (!["Confirmed", "Rejected"].includes(user_verdict)) {
+        return res.status(400).json({
+            message: "Verdict must be Confirmed or Rejected"
+        });
+    }
+
+    if (!reviewed_by || !reviewed_by.trim()) {
+        return res.status(400).json({
+            message: "Provider name is required"
+        });
+    }
+
+    // Check whether alert exists and is still pending
+    const checkSql = `
+        SELECT id, fault_type, user_verdict
+        FROM alerts
+        WHERE id = ?
+    `;
+
+    db.query(checkSql, [id], (err, results) => {
+
+        if (err) {
+            return res.status(500).json({
+                error: err.message
+            });
+        }
+
+        if (results.length === 0) {
+            return res.status(404).json({
+                message: "Alert not found"
+            });
+        }
+
+        if (results[0].user_verdict !== "Pending") {
+            return res.status(400).json({
+                message: "This alert has already been reviewed"
+            });
+        }
+
+        const sql = `
+            UPDATE alerts
+            SET
+                user_verdict = ?,
+                reviewed_by = ?,
+                reviewed_at = NOW(),
+                review_remarks = ?,
+                confirmed_fault_type = ?
+            WHERE id = ?
+              AND user_verdict = 'Pending'
+        `;
+
+        db.query(
+            sql,
+            [
+                user_verdict,
+                reviewed_by.trim(),
+                review_remarks || null,
+                user_verdict === "Confirmed"
+                    ? (confirmed_fault_type || results[0].fault_type)
+                    : null,
+                id
+            ],
+            (updateErr, updateResult) => {
+
+                if (updateErr) {
+                    return res.status(500).json({
+                        error: updateErr.message
+                    });
+                }
+
+                if (updateResult.affectedRows === 0) {
+                    return res.status(409).json({
+                        message: "This alert has already been reviewed"
+                    });
+                }
+
+                return res.json({
+                    message: `Alert ${user_verdict.toLowerCase()} successfully`,
+                    machine_verdict: results[0].fault_type,
+                    user_verdict: user_verdict
+                });
+            }
+        );
+    });
+};
+

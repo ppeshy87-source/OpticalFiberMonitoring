@@ -1,0 +1,100 @@
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>User Reviews | Optical Fibre Monitoring</title>
+
+    <link rel="stylesheet" href="css/reviews.css">
+  </head>
+
+  <body>
+
+    <header class="reviews-header">
+      <h2>Optical Fibre Monitoring System</h2>
+      <a href="index.html">Back to Dashboard</a>
+    </header>
+
+    <main class="reviews-container">
+
+      <section class="intro">
+        <h1>Customer Reviews</h1>
+        <p>Share your experience and help us improve our system.</p>
+      </section>
+
+      <section class="rating-summary">
+        <h2 id="averageRating">0.0 / 5</h2>
+        <div id="averageStars">☆☆☆☆☆</div>
+        <p id="totalReviews">0 Reviews</p>
+      </section>
+
+      <section class="review-form">
+        <h2>Leave a Review</h2>
+
+        <form id="reviewForm">
+
+          <label for="reviewerType">I am a:</label>
+
+          <select id="reviewerType" required>
+            <option value="visitor">Visitor</option>
+            <option value="client">Registered Client</option>
+          </select>
+
+          <div id="nameField">
+            <label for="reviewerName">Your Name</label>
+            <input
+              type="text"
+              id="reviewerName"
+              maxlength="150"
+              required>
+          </div>
+
+          <div id="clientField" hidden>
+            <label for="clientId">Client ID</label>
+            <input type="number" id="clientId">
+            <small>Client identity verification will be connected to the login
+              system.</small>
+          </div>
+
+          <label>Rate your experience</label>
+
+          <div class="star-rating" id="starRating">
+            <span data-rating="1">★</span>
+            <span data-rating="2">★</span>
+            <span data-rating="3">★</span>
+            <span data-rating="4">★</span>
+            <span data-rating="5">★</span>
+          </div>
+
+          <input type="hidden" id="rating" required>
+
+          <label for="comment">Your Review</label>
+
+          <textarea
+            id="comment"
+            rows="4"
+            maxlength="2000"
+            placeholder="Write about your experience..."></textarea>
+
+          <button type="submit">Submit Review</button>
+
+          <p id="formMessage"></p>
+
+        </form>
+      </section>
+
+      <section class="reviews-list">
+        <h2>What People Say</h2>
+        <div id="reviewsList">
+          Loading reviews...
+        </div>
+      </section>
+
+    </main>
+
+    <script src="js/reviews.js"></script>
+
+  </body>
+</html>

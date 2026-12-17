@@ -1,9 +1,11 @@
+
 const express = require("express");
 
 const router = express.Router();
 
 const {
     getClients,
+    searchClients,
     getClientById,
     createClient,
     updateClient,
@@ -12,6 +14,9 @@ const {
 
 // Get all clients
 router.get("/", getClients);
+
+// Search clients
+router.get("/search", searchClients);
 
 // Get one client
 router.get("/:id", getClientById);

@@ -31,6 +31,37 @@ exports.getClients = (req, res) => {
     });
 };
 
+// Search clients for the Add Fibre Site form
+exports.searchClients = (req, res) => {
+    const search = (req.query.q || "").trim();
+
+    if (search.length < 2) {
+        return res.json([]);
+    }
+
+    const sql = `
+        SELECT id, name, company
+        FROM clients
+        WHERE name LIKE ?
+           OR company LIKE ?
+        ORDER BY id DESC
+        LIMIT 20
+    `;
+
+    const searchTerm = `%${search}%`;
+
+    db.query(sql, [searchTerm, searchTerm], (err, results) => {
+        if (err) {
+            return res.status(500).json({
+                error: err.message
+            });
+        }
+
+        res.json(results);
+    });
+};
+
+
 // Get one client with their assigned fibre sites
 exports.getClientById = (req, res) => {
     const { id } = req.params;

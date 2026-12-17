@@ -9,6 +9,7 @@ const clientRoutes = require("./routes/clientRoutes");
 const siteRoutes = require("./routes/siteRoutes");
 const signalRoutes = require("./routes/signalRoutes");
 const alertRoutes = require("./routes/alertRoutes");
+const reviewRoutes = require("./routes/reviewRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -29,6 +30,7 @@ app.use("/api/clients", clientRoutes);
 app.use("/api/sites", siteRoutes);
 app.use("/api/signals", signalRoutes);
 app.use("/api/alerts", alertRoutes);
+app.use("/api/reviews", reviewRoutes);
 
 
 // ===============================

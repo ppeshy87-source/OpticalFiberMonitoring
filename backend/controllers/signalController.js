@@ -446,10 +446,16 @@ exports.createSignal = (req, res) => {
                                             FROM alerts
                                             JOIN sites
                                                 ON alerts.site_id = sites.id
-                                            JOIN client_sites
+                                            JOIN signal_records
+                                                ON alerts.signal_id = signal_records.id
+                                            LEFT JOIN client_sites
                                                 ON sites.id = client_sites.site_id
+                                                AND signal_records.client_id IS NULL
                                             JOIN clients
-                                                ON client_sites.client_id = clients.id
+                                                ON clients.id = COALESCE(
+                                                    signal_records.client_id,
+                                                    client_sites.client_id
+                                                )
                                             WHERE alerts.id = ?
                                             ORDER BY clients.id
                                             LIMIT 1

@@ -28,6 +28,9 @@
         <button onclick="showSection('sites')">Fibre Sites</button>
         <button onclick="showSection('signals')">Signal Monitoring</button>
         <button onclick="showSection('alerts')">Alerts & Response</button>
+        <button onclick="window.location.href='reviews.html'">
+          ⭐ Reviews & Ratings
+        </button>
       </nav>
 
     </div>
@@ -195,11 +198,25 @@
 
             <div class="form-group">
 
-              <label>Client</label>
+              <label>Search Client</label>
 
-              <select id="siteClient">
-                <option value>Select Client</option>
-              </select>
+              <input
+                type="text"
+                id="siteClientSearch"
+                placeholder="Type client name or company..."
+                autocomplete="off"
+                oninput="searchSiteClients()">
+
+              <input
+                type="hidden"
+                id="siteClient">
+
+              <div
+                id="siteClientResults"
+                style="background:white; position:relative; z-index:1000; max-height:200px; overflow-y:auto;">
+              </div>
+
+              <small id="selectedSiteClient"></small>
 
             </div>
 
@@ -286,6 +303,74 @@
           <p>Geographical distribution of registered fibre sites.</p>
 
           <div id="sitesMap"></div>
+
+          <div class="map-legend">
+            <span><i class="legend-dot red"></i> Fault Detected</span>
+            <span><i class="legend-dot yellow"></i> Being Resolved</span>
+            <span><i class="legend-dot green"></i> Normal</span>
+          </div>
+
+        </div>
+
+        <!-- ASSIGN EXISTING CLIENT TO EXISTING SITE -->
+
+        <div id="assignClientForm" class="form-card">
+
+          <h3>Assign Existing Client to Fibre Site</h3>
+
+          <p>Connect an existing client to a registered fibre site.</p>
+
+          <div class="form-grid">
+
+            <div class="form-group">
+
+              <label>Search Client</label>
+
+              <input
+                type="text"
+                id="assignClientSearch"
+                placeholder="Type client name or company..."
+                autocomplete="off"
+                oninput="searchAssignmentClients()">
+
+              <input type="hidden" id="assignClientId">
+
+              <div
+                id="assignClientResults"
+                style="background:white; position:relative; z-index:1000; max-height:200px; overflow-y:auto;">
+              </div>
+
+              <small id="selectedAssignmentClient"></small>
+
+            </div>
+
+            <div class="form-group">
+
+              <label>Select Existing Fibre Site</label>
+
+              <select id="assignSiteId">
+                <option value>Loading fibre sites...</option>
+              </select>
+            </div>
+
+          </div>
+
+          <div class="form-actions">
+
+            <button
+              class="save-button"
+              onclick="assignExistingClient()">
+              Assign Client
+            </button>
+
+            <button
+              class="cancel-button"
+              onclick="resetAssignmentForm()">
+              Clear
+            </button>
+
+          </div>
+
         </div>
 
         <!-- SITES TABLE -->
